@@ -16,7 +16,8 @@ namespace Transmog
 			new PlayerBodyPatch1().Enable();
 			new PlayerBodyPatch2().Enable();
 			new PlayerBodyPatch3().Enable();
-			new PlayerBodyPatch4().Enable();
+			// The former PlayerBodyPatch4 (HideoutPlayerOwner method_34 override) is gone:
+			// SPT 4.1 implements this natively in HideoutPlayerOwner.HideSkinsForGym.
 		}
 
 		private class PlayerBodyPatch1 : ModulePatch
@@ -154,36 +155,8 @@ namespace Transmog
 			}
 		}
 
-		/// <summary>
-		/// Fix game freezing when players who hiding their backpack take exercise.
-		/// </summary>
-		private class PlayerBodyPatch4 : ModulePatch
-		{
-			protected override MethodBase GetTargetMethod()
-			{
-				// was method_16 in SPT 3.8
-				// was method_27 in SPT 3.9
-				var method = AccessTools.Method(typeof(HideoutPlayerOwner), "method_34", new [] { typeof(bool) });
-				if (method != null)
-					Plugin.LogInfo("Found HideoutPlayerOwner method_34 method.");
-				else
-					Plugin.LogError("Unable to find HideoutPlayerOwner method_34 method.");
-				return method;
-			}
-
-			[PatchPrefix]
-			public static bool Prefix(HideoutPlayerOwner __instance, bool __0)
-			{
-				__instance.HideoutPlayer.PlayerBones.HolsterPrimary.gameObject.SetActive(!__0);
-				__instance.HideoutPlayer.PlayerBones.HolsterSecondary.gameObject.SetActive(!__0);
-				if (__instance.HideoutPlayer.PlayerBody.SlotViews.TryGetByKey(EquipmentSlot.Backpack, out var slotViewByItem) &&
-				    slotViewByItem.ContainedItem?.Value != null &&
-				    slotViewByItem.ParentedModel?.Value != null)
-				{
-					slotViewByItem.ParentedModel.Value.SetActive(!__0);
-				}
-				return false;
-			}
-		}
+		// The former PlayerBodyPatch4 (HideoutPlayerOwner method_34 override, fixing a
+		// game freeze when players hiding their backpack took exercise) is removed:
+		// SPT 4.1 implements this natively in HideoutPlayerOwner.HideSkinsForGym.
 	}
 }
