@@ -2,20 +2,17 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using SPT.Reflection.Utils;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
-using IcyClawz.CustomInteractions;
 using static Transmog.CustomInteractionsProvider;
 
 namespace Transmog
 {
-	[BepInPlugin("net.hakugyokurou.Transmog", "Transmog", "1.3.1")]
-	[BepInDependency("com.IcyClawz.CustomInteractions")]
+	[BepInPlugin("net.hakugyokurou.Transmog", "Transmog", "2.0.0")]
 	public class Plugin : BaseUnityPlugin
 	{
 		private static ManualLogSource logger;
@@ -33,7 +30,7 @@ namespace Transmog
 		private void Awake()
 		{
 			logger = Logger;
-			logger.LogInfo("Loading: Transmog - V1.3.1");
+			logger.LogInfo("Loading: Transmog - V2.0.0 (SPT 4.1)");
 
 			ShowScavInMenu = Config.Bind("Generals", "Show Scav in transmog menu", false, "Allow you to apply transmog to your scavs.");
 			DisableScavTransmogInLobby = Config.Bind("Generals", "Show original equipment for Scav in the lobby", false, 
@@ -66,7 +63,12 @@ namespace Transmog
 			new TacticalClothingViewPatch().Enable();
 			new PlayerBodyPatch().Enable();
 			new MatchMakerSideSelectionScreenPatch().Enable();
-			CustomInteractionsManager.Register(new CustomInteractionsProvider());
+			CustomInteractionsProvider.ResolveDynamicInteractionMethod();
+			new ItemContextMenuPatch().Enable();
+			new TransmogButtonActivePatch().Enable();
+			new TransmogSubMenuHoverPatch().Enable();
+			new TransmogSubMenuCreatePatch().Enable();
+			new TransmogButtonIconPatch().Enable();
 		}
 
 		public static void LogMessage(string message)
@@ -91,7 +93,7 @@ namespace Transmog
 
 		public static Profile GetPlayerPmcProfile()
 		{
-			Profile profile = ClientAppUtils.GetMainApp().GetClientBackEndSession().Profile;
+			Profile profile = Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession().Profile;
 			if (profile == null) return null; // It returns null while selecting side
 			if (profile.Id == PmcId) return profile;
 			costumes.Remove(PmcId);
@@ -103,7 +105,7 @@ namespace Transmog
 
 		public static Profile GetPlayerScavProfile()
 		{
-			Profile profile = ClientAppUtils.GetMainApp().GetClientBackEndSession().ProfileOfPet;
+			Profile profile = Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession().ProfileOfPet;
 			if (profile.Id == ScavId) return profile;
 			costumes.Remove(ScavId);
 			ScavId = profile.Id;
@@ -133,8 +135,7 @@ namespace Transmog
 
 		public static InventoryEquipment CloneAndModifyEquipmentClass(InventoryEquipment originEquipmentClass, bool isScav = false)
 		{
-			// originEquipmentClass.CloneVisibleItemWithSameId()
-			var newEquipmentClass = GClass3380.smethod_2<InventoryEquipment>(originEquipmentClass, GClass3380.Class2421.Instance, true, false);
+			var newEquipmentClass = originEquipmentClass.CloneVisibleItem();
 
 			var newEquipments = isScav ? ScavEquipments : PmcEquipments;
 			for (int i = 0; i < (int) SlotType.Count; i++)
@@ -227,7 +228,9 @@ namespace Transmog
 				var hide = IsHide();
 				var item = Get();
 				if (hide || item != null)
-					slot.RemoveItem();
+					// RemoveItem() gained Locked/Examined gates in SPT 4.1 which silently fail
+					// on the cloned equipment, so the restriction-free variant is required.
+					slot.RemoveItemWithoutRestrictions();
 				if (item != null)
 				{
 					item.CurrentAddress = null;
@@ -241,7 +244,7 @@ namespace Transmog
 				_hide = false;
 				if (string.IsNullOrWhiteSpace(config))
 					return null;
-				var itemFactory = Singleton<ItemFactoryClass>.Instance;
+				var itemFactory = Singleton<ItemFactory>.Instance;
 				var solver = itemFactory.ItemTemplates;
 				var queue = new Queue<Item>();
 				var splittedConfig = config.Split(',');
@@ -254,11 +257,11 @@ namespace Transmog
 				foreach (var s in splittedConfig)
 				{
 					var id = s.Trim().ToLowerInvariant();
-					if (id == "null" || !solver.TryGetValue(id, out var itemTemplate))
+					if (id == "null" || !solver.TryGetValue(new MongoID(id), out var itemTemplate))
 						queue.Enqueue(null);
 					else
 					{
-						queue.Enqueue(itemFactory.CreateItem(MongoID.Generate(), id, null));
+						queue.Enqueue(itemFactory.CreateItem(MongoID.Generate(true).ToString(), id, null));
 					}
 				}
 
@@ -275,9 +278,9 @@ namespace Transmog
 						var slots = loot.Slots;
 						foreach (var slot in slots)
 						{
-							if (_itemQueue.TryDequeue(out var element) && 
-							    element != null && 
-							    slot.CanAccept(element))
+							if (_itemQueue.TryDequeue(out var element) &&
+							    element != null &&
+							    slot.CheckCompatibility(element))
 							{
 								slot.AddWithoutRestrictions(element);
 								LogInfo($"Append {element.TemplateId}");

@@ -17,7 +17,7 @@ namespace Transmog
 		{
 			var method = AccessTools.Method(typeof(MatchMakerSideSelectionScreen), "Show", new []
 			{
-				typeof(ISession), typeof(RaidSettings), typeof(IHealthController), typeof(InventoryController)
+				typeof(IEftSession), typeof(RaidSettings), typeof(IHealthController), typeof(InventoryController)
 			});
 			if (method != null)
 				Plugin.LogInfo("Found MatchMakerSideSelectionScreen Show method.");
@@ -45,7 +45,7 @@ namespace Transmog
 			{
 				if (!hasFound && codeInstruction.opcode == OpCodes.Stfld &&
 				    codeInstruction.operand is FieldInfo field &&
-				    field.Name == "profile_1")
+				    field.Name == "_savageProfile")
 				{
 					hasFound = true;
 					yield return new CodeInstruction(OpCodes.Call,
